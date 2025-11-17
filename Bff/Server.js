@@ -5,7 +5,20 @@ import cookieParser from "cookie-parser";
 import { stringify } from "qs";
 import cors from "cors";
 import dotenv from "dotenv";
-dotenv.config();
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
+import { existsSync } from "fs";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+// Load environment variables from 'env' file (preferred) or .env as fallback
+const envPath = join(__dirname, 'env');
+if (existsSync(envPath)) {
+  dotenv.config({ path: envPath });
+} else {
+  dotenv.config(); // Fallback to .env
+}
 
 const app = express();
 app.use(cookieParser());
@@ -21,8 +34,18 @@ const REDIRECT_URI = process.env.REDIRECT_URI;
 const SN_INTANCE = process.env.SN_INTANCE;
 const CLIENT_ID = process.env.CLIENT_ID;
 const CLIENT_SECRET = process.env.CLIENT_SECRET;
-const authEndpoint = `${SN_INTANCE}/oauth_auth.do`;
-const tokenEndpoint = `${SN_INTANCE}/oauth_token.do`;
+
+// Validate required environment variables
+if (!REDIRECT_URI || !SN_INTANCE || !CLIENT_ID || !CLIENT_SECRET) {
+  console.error("Missing required environment variables!");
+  console.error("Required: REDIRECT_URI, SN_INTANCE, CLIENT_ID, CLIENT_SECRET");
+  process.exit(1);
+}
+
+// Ensure SN_INSTANCE ends with a slash
+const SN_INSTANCE = SN_INTANCE.endsWith('/') ? SN_INTANCE : `${SN_INTANCE}/`;
+const authEndpoint = `${SN_INSTANCE}oauth_auth.do`;
+const tokenEndpoint = `${SN_INSTANCE}oauth_token.do`;
 
 const tokenStore = new Map();
 
@@ -67,9 +90,15 @@ app.get("/auth/login", (req, res) => {
 });
 
 app.get("/auth/callback", async (req, res) => {
-  const { code, state } = req.query;
+  const { code, state, error } = req.query;
   const sid = req.cookies.sid;
   const session = tokenStore.get(sid);
+
+  // Check for OAuth errors from ServiceNow
+  if (error) {
+    console.error("OAuth error from ServiceNow:", error);
+    return res.status(400).send(`OAuth Error: ${error}. Please check your client credentials and redirect URI configuration.`);
+  }
 
   if (!session) return res.status(400).send("Bad session");
   if (session.state !== state) return res.status(400).send("State Mismatch");
@@ -83,12 +112,18 @@ app.get("/auth/callback", async (req, res) => {
     client_secret: CLIENT_SECRET,
   };
 
-  const resp = await axios.post(tokenEndpoint, stringify(data), {
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-  });
+  try {
+    const resp = await axios.post(tokenEndpoint, stringify(data), {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
 
-  tokenStore.set(sid, { ...session, ...resp.data, obtained_at: Date.now() });
-  res.redirect("http://localhost:5173/");
+    tokenStore.set(sid, { ...session, ...resp.data, obtained_at: Date.now() });
+    res.redirect("http://localhost:5173/");
+  } catch (error) {
+    console.error("Token exchange error:", error.response?.data || error.message);
+    const errorMessage = error.response?.data?.error_description || error.response?.data?.error || error.message;
+    return res.status(400).send(`Token exchange failed: ${errorMessage}. Please verify your CLIENT_ID, CLIENT_SECRET, and REDIRECT_URI match your ServiceNow OAuth application configuration.`);
+  }
 });
 
 app.get("/auth/status", (req, res) => {
@@ -115,9 +150,8 @@ app.get("/api/incidents", async (req, res) => {
   if (!session.access_token) return res.status(401).send("Not authenticated");
 
   try {
-    const r = await axios.get(
-      `${SN_INTANCE}/api/now/table/incident?sysparm_display_value=true&sysparm_fields=sys_id%2Cnumber%2Cstate%2Cpriority%2Cimpact%2Curgency%2Cshort_description`
-,
+      const r = await axios.get(
+      `${SN_INSTANCE}api/now/table/incident?sysparm_display_value=true&sysparm_fields=sys_id%2Cnumber%2Cstate%2Cpriority%2Cimpact%2Curgency%2Cshort_description`,
       {
         headers: { Authorization: `Bearer ${session.access_token}` },
       }
@@ -139,7 +173,7 @@ app.get("/api/incidents", async (req, res) => {
         tokenStore.set(sid, { ...session, ...refresh.data });
 
         const retry = await axios.get(
-          `${SN_INTANCE}/api/now/table/incident?sysparm_display_value=true&sysparm_fields=number%2Cstate%2Cpriority%2Cshort_description`,
+          `${SN_INSTANCE}api/now/table/incident?sysparm_display_value=true&sysparm_fields=number%2Cstate%2Cpriority%2Cshort_description`,
           {
             headers: { Authorization: `Bearer ${session.access_token}` },
           }
@@ -159,7 +193,7 @@ app.delete("/api/incidents/:id", async (req, res) => {
   if (!session.access_token) return res.status(401).send("ohhooo..!!! Not allowed to delete");
   const incidentId = req.params.id;
   try {
-    await axios.delete(`${SN_INTANCE}/api/now/table/incident/${incidentId}`, {
+    await axios.delete(`${SN_INSTANCE}api/now/table/incident/${incidentId}`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
     });
     res.json({ deleted: `Incident ${incidentId} Deleted successfully..!!` });
@@ -181,7 +215,7 @@ app.post("/api/incidents", async (req, res) => {
 
   try {
     const response = await axios.post(
-      `${SN_INTANCE}/api/now/table/incident`,
+      `${SN_INSTANCE}api/now/table/incident`,
       req.body,
       {
         headers: {
@@ -218,7 +252,7 @@ app.post("/api/incidents", async (req, res) => {
 
         // Retry POST with new token
         const retry = await axios.post(
-          `${SN_INTANCE}/api/now/table/incident`,
+          `${SN_INSTANCE}api/now/table/incident`,
           req.body,
           {
             headers: {
@@ -264,7 +298,7 @@ app.put("/api/incidents/:id", async (req, res) => {
   try {
     // First attempt
     const response = await axios.put(
-      `${SN_INTANCE}/api/now/table/incident/${incidentId}`,
+      `${SN_INSTANCE}api/now/table/incident/${incidentId}`,
       req.body,
       {
         headers: {
@@ -302,7 +336,7 @@ app.put("/api/incidents/:id", async (req, res) => {
 
         // Retry update with new token
         const retry = await axios.put(
-          `${SN_INTANCE}/api/now/table/incident/${incidentId}`,
+          `${SN_INSTANCE}api/now/table/incident/${incidentId}`,
           req.body,
           {
             headers: {

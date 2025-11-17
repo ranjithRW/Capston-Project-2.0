@@ -10,10 +10,121 @@ import {
   Typography,
   Paper,
 } from "@mui/material";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, memo } from "react";
 import { AuthContext } from "./AuthProvider";
 import axios from "axios";
 import IncidentField from "./IncidentField";
+
+// Memoized Incident Card component to prevent re-renders
+const IncidentCard = memo(({ inc, onEdit, onDelete }) => (
+  <Card
+    sx={{
+      width: 300,
+      height: 200,
+      borderRadius: 6,
+      boxShadow: 6,
+    }}
+  >
+    <CardContent>
+      <Typography variant="h6">
+        Incident #: {inc.number}
+      </Typography>
+      <Typography variant="body2">
+        Description: {inc.short_description}
+      </Typography>
+      <Typography variant="body2">
+        Impact: {inc.impact}
+      </Typography>
+      <Typography variant="body2">
+        Urgency: {inc.urgency}
+      </Typography>
+      <Typography variant="body2" disabled>
+        Priority: {inc.priority}
+      </Typography>
+      <Button
+        sx={{
+          mt: 1,
+          backgroundColor: "rgb(98 216 78 / 40%)",
+          color: "#032d42",
+        }}
+        variant="contained"
+        onClick={() => onEdit(inc)}
+      >
+        Edit
+      </Button>
+      <Button
+        sx={{
+          mt: 1,
+          mx: 1,
+          backgroundColor: "#db8f8f",
+          color: "#032d42",
+        }}
+        variant="contained"
+        onClick={() => onDelete(inc.sys_id)}
+      >
+        Delete
+      </Button>
+    </CardContent>
+  </Card>
+));
+IncidentCard.displayName = 'IncidentCard';
+
+// Memoized Incident Card for the side panel
+const IncidentCardSide = memo(({ inc, onEdit, onDelete }) => (
+  <Box sx={{ mb: 2, px: 2, py: 2 }}>
+    <Card
+      sx={{
+        width: "100%",
+        height: 200,
+        borderRadius: 6,
+        boxShadow: 10,
+      }}
+    >
+      <CardContent>
+        <Typography variant="h6">
+          Incident: {inc.number}
+        </Typography>
+        <Typography variant="body2">
+          Description: {inc.short_description}
+        </Typography>
+        <Typography variant="body2">
+          Impact: {inc.impact}
+        </Typography>
+        <Typography variant="body2">
+          Urgency: {inc.urgency}
+        </Typography>
+        <Typography variant="body2">
+          priority: {inc.priority}
+        </Typography>
+        <Button
+          sx={{
+            mt: 1,
+            backgroundColor: "rgb(98 216 78 / 40%)",
+            color: "#032d42",
+          }}
+          variant="contained"
+          onClick={() => onEdit(inc)}
+        >
+          Edit
+        </Button>
+        <Button
+          sx={{
+            mt: 1,
+            mx: 1,
+            backgroundColor: "#db8f8f",
+            color: "#032d42",
+          }}
+          variant="contained"
+          onClick={() => onDelete(inc.sys_id)}
+        >
+          Delete
+        </Button>
+      </CardContent>
+    </Card>
+  </Box>
+));
+IncidentCardSide.displayName = 'IncidentCardSide';
+
 export default function Home() {
   const {
     isLogged,
@@ -42,7 +153,7 @@ export default function Home() {
       }
     }
     fetchData();
-  }, [isLogged]);
+  }, [isLogged, setIncidents]);
 
   return (
     <>
@@ -93,57 +204,12 @@ export default function Home() {
                     }}
                   >
                     {incidents.map((inc) => (
-                      <Box key={inc.sys_id} sx={{ mb: 2, px: 2, py: 2 }}>
-                        <Card
-                          sx={{
-                            width: "100%",
-                            height: 200,
-                            borderRadius: 6,
-                            boxShadow: 10,
-                          }}
-                        >
-                          <CardContent>
-                            <Typography variant="h6">
-                              Incident: {inc.number}
-                            </Typography>
-                            <Typography variant="body2">
-                              Description: {inc.short_description}
-                            </Typography>
-                            <Typography variant="body2">
-                              Impact: {inc.impact}
-                            </Typography>
-                            <Typography variant="body2">
-                              Urgency: {inc.urgency}
-                            </Typography>
-                            <Typography variant="body2">
-                              priority: {inc.priority}
-                            </Typography>
-                            <Button
-                              sx={{
-                                mt: 1,
-                                backgroundColor: "rgb(98 216 78 / 40%)",
-                                color: "#032d42",
-                              }}
-                              variant="contained"
-                              onClick={() => onEdit(inc)}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              sx={{
-                                mt: 1,
-                                mx: 1,
-                                backgroundColor: "#db8f8f",
-                                color: "#032d42",
-                              }}
-                              variant="contained"
-                              onClick={() => onDelete(inc.sys_id)}
-                            >
-                              Delete
-                            </Button>
-                          </CardContent>
-                        </Card>
-                      </Box>
+                      <IncidentCardSide
+                        key={inc.sys_id}
+                        inc={inc}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                      />
                     ))}
                   </Box>
                 </Grid>
@@ -293,57 +359,11 @@ export default function Home() {
                 >
                   {incidents.map((inc) => (
                     <Grid key={inc.sys_id}>
-                      <Card
-                        sx={{
-                          width: 300,
-                          height: 200,
-                          borderRadius: 6,
-                          boxShadow: 6,
-                        }}
-                      >
-                        <CardContent>
-                          <Typography variant="h6">
-                            Incident #: {inc.number}
-                          </Typography>
-                          <Typography variant="body2">
-                            Description: {inc.short_description}
-                          </Typography>
-                          <Typography variant="body2">
-                            Impact: {inc.impact}
-                          </Typography>
-                          <Typography variant="body2">
-                            Urgency: {inc.urgency}
-                          </Typography>
-                          <Typography variant="body2" disabled>
-                            Priority: {inc.priority}
-                          </Typography>
-                          <Button
-                            sx={{
-                              mt: 1,
-                              backgroundColor: "rgb(98 216 78 / 40%)",
-                              color: "#032d42",
-                            }}
-                            variant="contained"
-                            onClick={() => {
-                              onEdit(inc);
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            sx={{
-                              mt: 1,
-                              mx: 1,
-                              backgroundColor: "#db8f8f",
-                              color: "#032d42",
-                            }}
-                            variant="contained"
-                            onClick={() => onDelete(inc.sys_id)}
-                          >
-                            Delete
-                          </Button>
-                        </CardContent>
-                      </Card>
+                      <IncidentCard
+                        inc={inc}
+                        onEdit={onEdit}
+                        onDelete={onDelete}
+                      />
                     </Grid>
                   ))}
                 </Grid>

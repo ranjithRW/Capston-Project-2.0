@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState, useCallback } from "react";
+import { createContext, useEffect, useState, useCallback, useMemo } from "react";
 import axios from "axios";
 
 export const AuthContext = createContext({
@@ -49,21 +49,21 @@ export function AuthProvider({ children }) {
   }, []);
 
   /* delete action */
-  const onDelete = async (sys_id) => {
+  const onDelete = useCallback(async (sys_id) => {
     try {
       await axios.delete(
         `http://localhost:3001/api/incidents/${sys_id}`,
         { withCredentials: true }
       );
 
-      setIncidents(incidents.filter((inc) => inc.sys_id !== sys_id));
+      setIncidents((prev) => prev.filter((inc) => inc.sys_id !== sys_id));
     } catch (err) {
       console.error("couldn't delete:", err.message);
     }
-  };
+  }, []);
 
   /* record creation action */
-  const handleChange = (e) => {
+  const handleChange = useCallback((e) => {
     const { name, value } = e.target;
 
     setFormData((prev) => {
@@ -88,9 +88,9 @@ export function AuthProvider({ children }) {
 
       return updated;
     });
-  };
+  }, []);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = useCallback(async (e) => {
     e.preventDefault();
 
     const body = {
@@ -129,7 +129,7 @@ export function AuthProvider({ children }) {
       const message = err.response?.data || err.message;
       alert("Failed to create incident: " + JSON.stringify(message));
     }
-  };
+  }, [formData]);
 
   const createInc = useCallback(() => {
     setCreating(true);
@@ -144,8 +144,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   /* record update action */
-  const onEdit = (inc) => {
-
+  const onEdit = useCallback((inc) => {
     const extractNumber = (v) => {
       if (!v) return "";
       return v.split(" ")[0];
@@ -160,10 +159,9 @@ export function AuthProvider({ children }) {
       urgency: extractNumber(inc.urgency),
       priority: extractNumber(inc.priority),
     });
+  }, []);
 
-  };
-
-  const onEditSubmit = async (e) => {
+  const onEditSubmit = useCallback(async (e) => {
     e.preventDefault();
 
     if (!editingId) {
@@ -209,34 +207,54 @@ export function AuthProvider({ children }) {
       console.error("couldn't update:", err.message);
       alert("Failed to update incident: " + JSON.stringify(err.message));
     }
-  };
+  }, [editingId, formData]);
 
   useEffect(() => {
     reload();
   }, [reload]);
 
+  // Memoize context value to prevent unnecessary re-renders
+  const contextValue = useMemo(
+    () => ({
+      isLogged,
+      checking,
+      login,
+      reload,
+      logout,
+      incidents,
+      setIncidents,
+      onDelete,
+      creating,
+      createInc,
+      formData,
+      setFormData,
+      handleChange,
+      handleSubmit,
+      onEdit,
+      onEditSubmit,
+      editingId,
+    }),
+    [
+      isLogged,
+      checking,
+      login,
+      reload,
+      logout,
+      incidents,
+      onDelete,
+      creating,
+      createInc,
+      formData,
+      handleChange,
+      handleSubmit,
+      onEdit,
+      onEditSubmit,
+      editingId,
+    ]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        isLogged,
-        checking,
-        login,
-        reload,
-        logout,
-        incidents,
-        setIncidents,
-        onDelete,
-        creating,
-        createInc,
-        formData,
-        setFormData,
-        handleChange,
-        handleSubmit,
-        onEdit,
-        onEditSubmit,
-        editingId,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );
